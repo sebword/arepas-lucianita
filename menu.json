@@ -1,0 +1,151 @@
+{
+  "negocio": {
+    "nombre": "Arepas Lucianita",
+    "eslogan": "¡Arepas de puro maíz, del molino a tu mesa!"
+  },
+  "productos": [
+    {
+      "id": "rellena",
+      "nombre": "Rellena de queso",
+      "precio": 11000,
+      "descripcion": "",
+      "alias": [
+        "rellena de queso",
+        "rellena queso",
+        "rellena",
+        "arepa rellena",
+        "relleno de queso"
+      ]
+    },
+    {
+      "id": "alinada",
+      "nombre": "Aliñada con queso",
+      "precio": 10000,
+      "descripcion": "",
+      "alias": [
+        "alinada con queso",
+        "alinada queso",
+        "alinada",
+        "alinado"
+      ]
+    },
+    {
+      "id": "telita_sal",
+      "nombre": "Telita sal",
+      "precio": 7500,
+      "descripcion": "",
+      "alias": [
+        "telita con sal",
+        "telita sal",
+        "telita de sal"
+      ]
+    },
+    {
+      "id": "telita_sin_sal",
+      "nombre": "Telita sin sal",
+      "precio": 7500,
+      "descripcion": "",
+      "alias": [
+        "telita sin sal",
+        "telita sin"
+      ]
+    },
+    {
+      "id": "amarilla",
+      "nombre": "Amarilla",
+      "precio": 7500,
+      "descripcion": "",
+      "alias": [
+        "amarilla",
+        "arepa amarilla",
+        "maiz amarillo"
+      ]
+    },
+    {
+      "id": "chia",
+      "nombre": "Chía",
+      "precio": 9000,
+      "descripcion": "",
+      "alias": [
+        "chia",
+        "arepa de chia"
+      ]
+    },
+    {
+      "id": "quinua",
+      "nombre": "Quinua",
+      "precio": 9000,
+      "descripcion": "",
+      "alias": [
+        "quinua",
+        "quinoa",
+        "arepa de quinua",
+        "arepa de quinoa"
+      ]
+    },
+    {
+      "id": "pequena",
+      "nombre": "Pequeña x10",
+      "precio": 3500,
+      "descripcion": "",
+      "alias": [
+        "pequena x10",
+        "pequena x 10",
+        "pequena",
+        "pequenita",
+        "arepa pequena",
+        "mini"
+      ]
+    }
+  ],
+  "ambiguos": {
+    "telita": "¿La telita la quieres *con sal* o *sin sal*? 🙂"
+  },
+  "ciudades": [
+    {
+      "id": "cali",
+      "nombre": "Cali",
+      "validarBarrio": false,
+      "barrios": [],
+      "costoPorDefecto": null
+    },
+    {
+      "id": "palmira",
+      "nombre": "Palmira",
+      "validarBarrio": false,
+      "barrios": [],
+      "costoPorDefecto": null
+    }
+  ],
+  "pagos": [
+    {
+      "id": "efectivo",
+      "nombre": "Efectivo"
+    },
+    {
+      "id": "nequi",
+      "nombre": "Nequi"
+    }
+  ],
+  "envioGratisDesde": null,
+  "pedidoMinimo": 0,
+  "maximoPorProducto": 50,
+  "horarioConfig": {
+    "zona_horaria": "America/Bogota",
+    "dias": null,
+    "_ejemplo_dias": {
+      "lunes": [
+        "07:00",
+        "18:00"
+      ],
+      "martes": [
+        "07:00",
+        "18:00"
+      ],
+      "domingo": null
+    },
+    "_nota": "PENDIENTE: con dias=null el bot atiende siempre. Un día con null = cerrado ese día.",
+    "aceptar_pedidos_fuera_de_horario": true
+  },
+  "whatsapp": "573188474325"
+}
