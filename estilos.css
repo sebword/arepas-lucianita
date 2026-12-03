@@ -204,6 +204,51 @@ button, input { font: inherit; }
 }
 .chat-entrada button:hover { background: #f0650f; }
 
+/* ---------- Cuenta (crear cuenta / entrar) dentro del chat ---------- */
+.chat { position: relative; }
+.chat-cuenta {
+  border: 0; background: rgba(255, 255, 255, 0.16); color: var(--blanco);
+  height: 40px; padding: 0 12px; border-radius: 12px; font-weight: 700; cursor: pointer; flex: none;
+}
+.chat-cuenta:hover { background: rgba(255, 255, 255, 0.28); }
+.cuenta {
+  position: absolute; inset: 68px 0 0 0; z-index: 2;
+  background: var(--blanco);
+  padding: 18px 18px calc(18px + env(safe-area-inset-bottom));
+  overflow-y: auto;
+  display: flex; flex-direction: column; gap: 6px;
+  animation: entrar 0.2s ease-out;
+}
+.cuenta[hidden] { display: none; }
+.cuenta-pestanas { display: grid; grid-template-columns: 1fr 1fr; background: var(--crema); border-radius: 999px; padding: 4px; margin-bottom: 6px; }
+.cuenta-pestanas button {
+  border: 0; background: transparent; border-radius: 999px; padding: 10px 8px;
+  font-weight: 800; color: var(--gris); cursor: pointer; min-height: 44px;
+}
+.cuenta-pestanas button[aria-selected='true'] { background: var(--verde); color: var(--blanco); }
+.cuenta-ayuda { color: var(--gris); font-size: 0.95rem; margin-bottom: 4px; }
+.cuenta label { font-weight: 800; color: var(--verde-oscuro); font-size: 0.92rem; margin-top: 6px; display: block; }
+.cuenta input {
+  width: 100%; border: 2px solid var(--crema-2); background: var(--crema);
+  border-radius: 12px; padding: 11px 14px; font-size: 16px; color: var(--tinta);
+}
+.cuenta input:focus { outline: none; border-color: var(--verde); background: var(--blanco); }
+.cuenta-clave { display: flex; gap: 6px; }
+.cuenta-clave button {
+  flex: none; border: 2px solid var(--crema-2); background: var(--blanco); color: var(--verde-oscuro);
+  border-radius: 12px; padding: 0 14px; font-weight: 700; cursor: pointer;
+}
+.cuenta-nota { font-size: 0.82rem; color: var(--gris); }
+.cuenta-error { background: #fdecea; color: #a12a1b; border-radius: 10px; padding: 8px 12px; font-size: 0.92rem; font-weight: 600; }
+.cuenta-enviar {
+  margin-top: 10px; border: 0; background: var(--verde); color: var(--blanco);
+  font-weight: 900; font-size: 1.02rem; border-radius: 999px; min-height: 50px; cursor: pointer;
+}
+.cuenta-enviar:hover { background: var(--verde-oscuro); }
+.cuenta-enviar[disabled] { opacity: 0.6; cursor: progress; }
+.cuenta-privacidad { font-size: 0.8rem; color: var(--gris); text-align: center; margin-top: 4px; }
+.cuenta-cerrar { border: 0; background: none; color: var(--verde-oscuro); font-weight: 700; text-decoration: underline; cursor: pointer; padding: 10px; align-self: center; }
+
 /* ---------- Menú ---------- */
 .menu { padding: 64px 0 56px; }
 .menu h2 { font-size: clamp(1.8rem, 5vw, 2.6rem); text-align: center; }

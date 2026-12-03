@@ -36,10 +36,35 @@
           <img src="img/icono.png" alt="" width="44" height="44">
           <div>
             <p class="chat-nombre">Asistente Lucianita</p>
-            <p class="chat-estado"><span class="punto" aria-hidden="true"></span> Te ayuda a armar tu pedido</p>
+            <p class="chat-estado"><span class="punto" aria-hidden="true"></span> <span id="chat-saludo">Te ayuda a armar tu pedido</span></p>
           </div>
+          <button type="button" id="boton-cuenta" class="chat-cuenta" hidden>Entrar</button>
           <button type="button" id="reiniciar" class="chat-reiniciar" title="Empezar de nuevo" aria-label="Empezar de nuevo">↺</button>
         </div>
+        <form id="cuenta" class="cuenta" hidden novalidate aria-labelledby="cuenta-titulo">
+          <h2 id="cuenta-titulo" class="oculto">Tu cuenta</h2>
+          <div class="cuenta-pestanas" role="tablist">
+            <button type="button" role="tab" id="pestana-crear" aria-selected="true">Crear cuenta</button>
+            <button type="button" role="tab" id="pestana-entrar" aria-selected="false">Ya tengo cuenta</button>
+          </div>
+          <p class="cuenta-ayuda" id="cuenta-ayuda">Crea tu cuenta para pedir: guardamos tu dirección y puedes ver cómo va tu pedido.</p>
+          <div id="campo-nombre">
+            <label for="cuenta-nombre">Tu nombre</label>
+            <input id="cuenta-nombre" name="nombre" autocomplete="name" maxlength="60" placeholder="Ej. Ana Gómez">
+          </div>
+          <label for="cuenta-celular">Celular</label>
+          <input id="cuenta-celular" name="celular" type="tel" inputmode="numeric" autocomplete="tel-national" maxlength="20" placeholder="318 123 4567">
+          <label for="cuenta-clave">Contraseña</label>
+          <div class="cuenta-clave">
+            <input id="cuenta-clave" name="clave" type="password" autocomplete="new-password" maxlength="200">
+            <button type="button" id="ver-clave" aria-label="Mostrar contraseña" aria-pressed="false">Ver</button>
+          </div>
+          <p class="cuenta-nota" id="nota-clave">Mínimo 8 caracteres.</p>
+          <p class="cuenta-error" id="cuenta-error" role="alert" hidden></p>
+          <button type="submit" class="cuenta-enviar" id="cuenta-enviar">Crear cuenta y pedir</button>
+          <p class="cuenta-privacidad">Usamos tus datos solo para tus pedidos de Arepas Lucianita.</p>
+          <button type="button" id="cuenta-cerrar" class="cuenta-cerrar">← Volver al chat</button>
+        </form>
         <div id="mensajes" class="chat-mensajes" role="log" aria-live="polite" aria-relevant="additions"></div>
         <div id="opciones" class="chat-opciones" role="group" aria-label="Respuestas rápidas"></div>
         <form id="entrada" class="chat-entrada" autocomplete="off">

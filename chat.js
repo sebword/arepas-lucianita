@@ -1,17 +1,34 @@
 // Asistente de pedidos de la página de Arepas Lucianita.
-// Conversa con el cliente (botones o texto libre), arma el pedido y al final abre WhatsApp
-// con el pedido ya escrito. No usa IA: reglas simples, con el mismo intérprete del bot de WhatsApp.
-// Los precios se vuelven a calcular en el servidor (POST /api/pedidos); aquí solo se muestran.
+// Conversa con el cliente (botones o texto libre) y arma el pedido. No usa IA: reglas simples, con el
+// mismo intérprete del bot de WhatsApp. Los precios se recalculan en el servidor; aquí solo se muestran.
 //
-// Funciona de dos formas:
-//   - Con el servidor del bot (npm start): usa /api/menu y /api/pedidos (guarda el pedido).
-//   - Estática, en GitHub Pages (npm run sitio): <html data-modo="estatico">, lee menu.json
-//     y arma el mensaje aquí mismo. No guarda pedidos en ninguna base de datos.
+// Con servidor (la página del servidor, o la de GitHub Pages conectada a él con "servidor" en menu.json):
+//   el cliente tiene que crear su cuenta (o entrar) antes de usar el asistente. Sus datos quedan en la
+//   zona de Clientes del panel, y al tocar "Enviar pedido" el pedido entra solo al tablero en "Ingresó":
+//   no hay salto a WhatsApp; el cliente se queda aquí viendo la confirmación y en qué etapa va.
+// Sin servidor (GitHub Pages sin servidor, o si el servidor no responde): sin cuentas; el pedido
+//   se arma aquí y se abre WhatsApp con el mensaje listo, como respaldo para no perder pedidos.
 import { interpretarPedido, prepararCatalogo, contiene, normalizar } from './js/interprete.js';
 
-const ESTATICO = document.documentElement.dataset.modo === 'estatico';
+const ESTATICO = document.documentElement.dataset.modo === 'estatico'; // copia de GitHub Pages
+let sinServidor = ESTATICO; // true: sin cuentas, el pedido sale por WhatsApp
+let BASE = ''; // dirección del servidor cuando la página está en GitHub Pages (otro dominio)
+const TOKEN = 'lucianita-sesion'; // sesión del cliente en la página de GitHub Pages
+const leerToken = () => {
+  try {
+    return localStorage.getItem(TOKEN) || '';
+  } catch {
+    return '';
+  }
+};
+const guardarToken = (t) => {
+  try {
+    if (t) localStorage.setItem(TOKEN, t);
+    else localStorage.removeItem(TOKEN);
+  } catch {}
+};
 const $ = (id) => document.getElementById(id);
-const GUARDADO = 'lucianita-datos'; // misma clave que el formulario /menu: datos de entrega de la vez pasada
+const GUARDADO = 'lucianita-datos'; // solo modo estático: datos de entrega de la vez pasada (con servidor van en la cuenta)
 const SESION = 'lucianita-chat'; // la conversación sobrevive si el cliente va a WhatsApp y vuelve
 const origen = (new URLSearchParams(location.search).get('src') || '').slice(0, 30);
 const pausa = matchMedia('(prefers-reduced-motion: reduce)').matches ? 120 : 520;
@@ -28,6 +45,7 @@ const FRASES = {
   horario: ['horario', 'a que hora', 'abren', 'cierran', 'abiertos'],
   saludo: ['hola', 'buenas', 'buenos dias', 'buenas tardes', 'buenas noches', 'quiero hacer un pedido', 'quiero pedir'],
   ninguna: ['no', 'ninguna', 'nada', 'sin notas', 'no gracias', 'ninguno'],
+  estado: ['como va mi pedido', 'como va', 'estado de mi pedido', 'estado del pedido', 'mis pedidos', 'donde va mi pedido', 'donde esta mi pedido', 'seguimiento', 'rastrear'],
 };
 const NUMEROS = { un: 1, uno: 1, una: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9, diez: 10, docena: 12 };
 
@@ -38,6 +56,7 @@ let e; // estado del pedido
 let historial = []; // mensajes ya mostrados (para restaurar la conversación)
 let opciones = []; // botones de respuesta rápida visibles
 let cola = Promise.resolve(); // los mensajes se atienden en orden, uno a la vez
+let cliente = null; // con servidor: { nombre, celular, ciudad, barrio, direccion } si entró a su cuenta
 
 const estadoInicial = () => ({
   paso: 'productos',
@@ -54,6 +73,7 @@ const estadoInicial = () => ({
   pregunta: '', // última pregunta del bot (para repetirla)
   pedidoId: null,
   whatsappUrl: null,
+  trasCuenta: null, // qué hacer cuando entre a su cuenta: 'continuar' o 'enviar'
 });
 
 // ---------------------------------------------------------------------------
@@ -213,12 +233,21 @@ function costoEnvio() {
 }
 
 function leerGuardado() {
+  if (!sinServidor) {
+    if (cliente?.direccion && menu.ciudades.some((c) => c.id === cliente.ciudad)) {
+      return { ciudad: cliente.ciudad, barrio: cliente.barrio || '', direccion: cliente.direccion, nombre: cliente.nombre };
+    }
+    return null;
+  }
   try {
     const d = JSON.parse(localStorage.getItem(GUARDADO) || 'null');
     if (d && menu.ciudades.some((c) => c.id === d.ciudad) && d.direccion && d.nombre) return d;
   } catch {}
   return null;
 }
+
+const nombreSugerido = () => (sinServidor ? leerGuardado()?.nombre : cliente?.nombre) || '';
+const primerNombre = () => (cliente?.nombre || '').split(' ')[0];
 
 function numeroEn(texto) {
   const n = normalizar(texto);
@@ -233,7 +262,7 @@ const opcionesProductos = () =>
   [...productos.values()].map((p) => ({ id: `prod:${p.id}`, titulo: p.nombre, sub: pesos(p.precio) }));
 
 function enlaceHablar() {
-  if (!ESTATICO) return '/hablar' + (e?.ciudad ? `?ciudad=${e.ciudad}` : '');
+  if (!sinServidor) return BASE + '/hablar' + (e?.ciudad ? `?ciudad=${e.ciudad}` : '');
   const numero = menu.whatsapp || (menu.ciudades.find((c) => c.id === e?.ciudad) || menu.ciudades[0]).whatsapp;
   return `https://api.whatsapp.com/send?phone=${numero}&text=${encodeURIComponent('Hola, tengo una pregunta')}`;
 }
@@ -273,7 +302,7 @@ function pedidoGrande() {
 
 async function saludar() {
   const h = menu.horario;
-  const partes = [`¡Hola! 👋 Bienvenido a *${menu.negocio.nombre}* 🌽`];
+  const partes = [cliente ? `¡Hola, ${primerNombre()}! 👋 Qué bueno verte en *${menu.negocio.nombre}* 🌽` : `¡Hola! 👋 Bienvenido a *${menu.negocio.nombre}* 🌽`];
   if (!h.aceptaPedidos) {
     partes.push(`⏰ En este momento estamos cerrados${h.proximaApertura ? `; abrimos ${h.proximaApertura}` : ''}. ¡Te esperamos!`);
     e.paso = 'cerrado';
@@ -284,7 +313,7 @@ async function saludar() {
   }
   partes.push('Soy el asistente de pedidos. Toca las arepas que quieres o escríbeme, por ejemplo: *2 rellenas y 1 de chía*.');
   e.paso = 'productos';
-  return preguntar(partes, opcionesProductos());
+  return preguntar(partes, cliente ? [...opcionesProductos(), opcionEstado()] : opcionesProductos());
 }
 
 function preguntarCantidad(p) {
@@ -301,6 +330,7 @@ async function continuar() {
   if (subtotal() < (menu.pedidoMinimo || 0)) {
     return mostrarCarrito(`El pedido mínimo para domicilio es ${pesos(menu.pedidoMinimo)} 🙏. ¿Le agregas algo más?`);
   }
+  if (!sinServidor && !cliente) return pedirCuenta('continuar');
   if (e.corrigiendo) return mostrarResumen();
   const g = !e.direccion && leerGuardado();
   if (g) {
@@ -341,8 +371,8 @@ function preguntarDireccion() {
 
 function preguntarNombre() {
   e.paso = 'nombre';
-  const g = leerGuardado();
-  return preguntar('¿A nombre de quién va el pedido?', g?.nombre ? [{ id: 'nombre-guardado', titulo: g.nombre }] : []);
+  const sugerido = nombreSugerido();
+  return preguntar('¿A nombre de quién va el pedido?', sugerido ? [{ id: 'nombre-guardado', titulo: sugerido }] : []);
 }
 
 function preguntarPago() {
@@ -359,6 +389,10 @@ function preguntarNotas() {
 
 /** Después de un paso: sigue el orden normal, o vuelve al resumen si estaba corrigiendo. */
 const despues = (siguiente) => (e.corrigiendo ? mostrarResumen() : siguiente());
+
+const TEXTO_ENVIAR = () => (sinServidor
+  ? '¿Todo bien? Toca *Enviar pedido* y se abre WhatsApp con tu pedido ya escrito: solo dale *Enviar* ✅'
+  : '¿Todo bien? Toca *Enviar pedido* y nos llega de una ✅');
 
 function mostrarResumen() {
   e.paso = 'resumen';
@@ -378,11 +412,11 @@ function mostrarResumen() {
     [
       { titulo: '🧾 Resumen de tu pedido', lineas: lineas(), subtotal: subtotal(), envio, total: subtotal() + (envio || 0), datos },
       envio === null
-        ? 'El valor del domicilio te lo confirmamos por WhatsApp. ¿Todo bien? Toca *Enviar pedido* y se abre WhatsApp con tu pedido ya escrito: solo dale *Enviar* ✅'
-        : '¿Todo bien? Toca *Enviar pedido* y se abre WhatsApp con tu pedido ya escrito: solo dale *Enviar* ✅',
+        ? `El valor del domicilio te lo confirmamos antes de despacharlo. ${TEXTO_ENVIAR()}`
+        : TEXTO_ENVIAR(),
     ],
     [
-      { id: 'enviar', titulo: '📲 Enviar pedido por WhatsApp', clase: 'principal' },
+      { id: 'enviar', titulo: sinServidor ? '📲 Enviar pedido por WhatsApp' : '✅ Enviar pedido', clase: 'principal' },
       { id: 'corregir', titulo: '✏️ Corregir algo' },
     ],
   );
@@ -430,30 +464,31 @@ function pedidoEstatico() {
 
 async function enviarPedido() {
   $('opciones').querySelectorAll('button').forEach((b) => (b.disabled = true));
-  if (ESTATICO) return pedidoListo(pedidoEstatico());
+  if (sinServidor) return pedidoListo(pedidoEstatico());
   let r;
   let datos;
   try {
-    r = await fetch('/api/pedidos', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        items: itemsCarrito().map(({ p, n }) => ({ id: p.id, cantidad: n })),
-        ciudad: e.ciudad,
-        barrio: e.barrio,
-        direccion: e.direccion,
-        nombre: e.nombre,
-        pago: e.pago,
-        notas: e.notas,
-        origen,
-      }),
-    });
-    datos = await r.json();
+    ({ datos, ...r } = await api('/api/pedidos', {
+      items: itemsCarrito().map(({ p, n }) => ({ id: p.id, cantidad: n })),
+      ciudad: e.ciudad,
+      barrio: e.barrio,
+      direccion: e.direccion,
+      nombre: e.nombre,
+      pago: e.pago,
+      notas: e.notas,
+      origen,
+    }));
   } catch {
-    return bot('Uy, no pude conectarme 😕. Revisa tu internet y vuelve a intentarlo.', [
+    return bot('Uy, no pude comunicarme con el servidor de pedidos 😕. Intenta de nuevo en un momento.', [
       { id: 'enviar', titulo: '🔁 Intentar de nuevo', clase: 'principal' },
       hablar(),
     ]);
+  }
+  if (r.status === 401 && datos?.cuenta) {
+    cliente = null;
+    guardarToken('');
+    pintarCabecera();
+    return pedirCuenta('enviar', 'Tu sesión se cerró 🙈. Entra otra vez y enviamos tu pedido.');
   }
   if (!r.ok || !datos.ok) {
     return bot(datos?.error || 'No pude enviar el pedido 😕.', [{ id: 'corregir', titulo: '✏️ Corregir', clase: 'principal' }, hablar()]);
@@ -462,23 +497,222 @@ async function enviarPedido() {
 }
 
 async function pedidoListo(datos) {
-  try {
-    localStorage.setItem(GUARDADO, JSON.stringify({ ciudad: e.ciudad, barrio: e.barrio, direccion: e.direccion, nombre: e.nombre }));
-  } catch {}
   e.paso = 'fin';
   e.pedidoId = datos.pedidoId;
-  e.whatsappUrl = datos.whatsappUrl;
+  if (sinServidor) {
+    // Respaldo sin servidor: el pedido sale por WhatsApp.
+    try {
+      localStorage.setItem(GUARDADO, JSON.stringify({ ciudad: e.ciudad, barrio: e.barrio, direccion: e.direccion, nombre: e.nombre }));
+    } catch {}
+    e.whatsappUrl = datos.whatsappUrl;
+    await bot(
+      [`¡Listo! Tu pedido *#${datos.pedidoId}* ya está escrito en WhatsApp 🎉`, 'Solo falta que toques *Enviar* allá para que nos llegue. ¡Gracias por pedir a Arepas Lucianita! 🌽'],
+      opcionesFin(),
+    );
+    setTimeout(() => (location.href = datos.whatsappUrl), 900);
+    return;
+  }
+  // Con servidor: el pedido ya quedó guardado y está en el tablero. Nada de WhatsApp.
+  if (cliente) cliente = { ...cliente, ciudad: e.ciudad, barrio: e.barrio, direccion: e.direccion };
+  e.whatsappUrl = null;
   await bot(
-    [`¡Listo! Tu pedido *#${datos.pedidoId}* ya está escrito en WhatsApp 🎉`, 'Solo falta que toques *Enviar* allá para que nos llegue. ¡Gracias por pedir a Arepas Lucianita! 🌽'],
+    [
+      `¡Listo${cliente ? ', ' + primerNombre() : ''}! Recibimos tu pedido *#${datos.pedidoId}* 🎉`,
+      'Ya está en nuestra lista, en la etapa *Ingresó*. Toca *¿Cómo va mi pedido?* cuando quieras para ver cómo avanza.',
+      '¡Gracias por pedir a Arepas Lucianita! 🌽',
+    ],
     opcionesFin(),
   );
-  setTimeout(() => (location.href = datos.whatsappUrl), 900);
 }
 
-const opcionesFin = () => [
-  { href: e.whatsappUrl, titulo: '📲 Abrir WhatsApp', clase: 'whatsapp' },
-  { id: 'nuevo', titulo: 'Hacer otro pedido' },
-];
+const opcionesFin = () =>
+  sinServidor
+    ? [{ href: e.whatsappUrl, titulo: '📲 Abrir WhatsApp', clase: 'whatsapp' }, { id: 'nuevo', titulo: 'Hacer otro pedido' }]
+    : [opcionEstado(), { id: 'nuevo', titulo: 'Hacer otro pedido' }, { ...hablar(), titulo: '💬 Escribirnos por WhatsApp' }];
+
+// ---------------------------------------------------------------------------
+// Cuenta del cliente (solo con servidor): crear cuenta, entrar, salir y ver sus pedidos
+// ---------------------------------------------------------------------------
+
+const opcionEstado = () => ({ id: 'estado', titulo: '📦 ¿Cómo va mi pedido?' });
+
+async function api(ruta, cuerpo) {
+  const headers = {};
+  if (BASE && leerToken()) headers.Authorization = `Bearer ${leerToken()}`;
+  if (cuerpo !== undefined) headers['Content-Type'] = 'application/json';
+  const r = await fetch(BASE + ruta, cuerpo === undefined
+    ? { cache: 'no-store', headers }
+    : { method: 'POST', headers, body: JSON.stringify(cuerpo) });
+  let datos = null;
+  try {
+    datos = await r.json();
+  } catch {}
+  if (datos?.token) guardarToken(datos.token); // página de GitHub Pages: la sesión va en el token
+  return { ok: r.ok, status: r.status, datos: datos || {} };
+}
+
+function pintarCabecera() {
+  if (sinServidor) return;
+  $('boton-cuenta').hidden = false;
+  $('boton-cuenta').textContent = cliente ? 'Salir' : 'Entrar';
+  $('boton-cuenta').setAttribute('aria-label', cliente ? 'Salir de mi cuenta' : 'Entrar a mi cuenta');
+  $('chat-saludo').textContent = cliente ? `Hola, ${primerNombre()} 👋` : 'Te ayuda a armar tu pedido';
+}
+
+function pedirCuenta(siguiente, intro) {
+  e.paso = 'cuenta';
+  e.trasCuenta = siguiente;
+  return preguntar(
+    [intro, 'Para enviar tu pedido necesitas tu cuenta de Lucianita 🔐. Así guardamos tu dirección para la próxima y puedes ver cómo va tu pedido.', '¿Ya tienes cuenta?'],
+    [
+      { id: 'cuenta:crear', titulo: 'Crear cuenta', clase: 'principal' },
+      { id: 'cuenta:entrar', titulo: 'Ya tengo cuenta' },
+    ],
+  );
+}
+
+const TEXTOS_CUENTA = {
+  crear: { ayuda: 'Para pedir necesitas tu cuenta: guardamos tu dirección y puedes ver cómo va tu pedido.', boton: 'Crear cuenta', autocompletar: 'new-password' },
+  entrar: { ayuda: 'Entra con el celular y la contraseña de tu cuenta.', boton: 'Entrar', autocompletar: 'current-password' },
+};
+let modoCuenta = 'crear';
+
+function abrirCuenta(modo) {
+  modoCuenta = modo;
+  const t = TEXTOS_CUENTA[modo];
+  $('pestana-crear').setAttribute('aria-selected', String(modo === 'crear'));
+  $('pestana-entrar').setAttribute('aria-selected', String(modo === 'entrar'));
+  $('campo-nombre').hidden = modo !== 'crear';
+  $('nota-clave').hidden = modo !== 'crear';
+  $('cuenta-ayuda').textContent = t.ayuda;
+  $('cuenta-enviar').textContent = e?.paso === 'cuenta' ? `${t.boton} y seguir` : t.boton;
+  $('cuenta-clave').autocomplete = t.autocompletar;
+  $('cuenta-error').hidden = true;
+  $('cuenta-cerrar').hidden = !cliente && e?.trasCuenta === 'saludar'; // sin cuenta no hay bot
+  $('cuenta').hidden = false;
+  (modo === 'crear' && !$('cuenta-nombre').value ? $('cuenta-nombre') : $('cuenta-celular').value ? $('cuenta-clave') : $('cuenta-celular')).focus();
+}
+
+function cerrarCuenta() {
+  $('cuenta').hidden = true;
+  $('cuenta-clave').value = '';
+  $('cuenta-clave').type = 'password';
+  $('ver-clave').textContent = 'Ver';
+  $('ver-clave').setAttribute('aria-pressed', 'false');
+  $('texto').focus();
+}
+
+function errorCuenta(texto) {
+  $('cuenta-error').textContent = texto;
+  $('cuenta-error').hidden = false;
+}
+
+async function enviarCuenta(ev) {
+  ev.preventDefault();
+  const celular = $('cuenta-celular').value;
+  const clave = $('cuenta-clave').value;
+  const nombre = $('cuenta-nombre').value.trim();
+  if (modoCuenta === 'crear' && nombre.length < 2) return errorCuenta('Escribe tu nombre.');
+  if (celular.replace(/\D/g, '').length < 10) return errorCuenta('Escribe tu celular de 10 dígitos.');
+  if (modoCuenta === 'crear' && clave.length < 8) return errorCuenta('La contraseña debe tener mínimo 8 caracteres.');
+  if (!clave) return errorCuenta('Escribe tu contraseña.');
+  $('cuenta-enviar').disabled = true;
+  let r;
+  try {
+    r = modoCuenta === 'crear'
+      ? await api('/api/cuenta/registro', { nombre, celular, clave })
+      : await api('/api/cuenta/entrar', { celular, clave });
+  } catch {
+    r = { ok: false, datos: { error: 'No pude comunicarme con el servidor de pedidos. Intenta de nuevo en un momento.' } };
+  } finally {
+    $('cuenta-enviar').disabled = false;
+  }
+  if (!r.ok) {
+    if (r.status === 409) abrirCuenta('entrar'); // ya tenía cuenta: que entre
+    return errorCuenta(r.datos.error || 'No se pudo. Intenta de nuevo.');
+  }
+  const nueva = modoCuenta === 'crear';
+  cliente = r.datos.cliente;
+  cerrarCuenta();
+  pintarCabecera();
+  cola = cola.then(() => trasEntrar(nueva)).catch((err) => console.error(err));
+}
+
+/** Sin cuenta no se puede usar el bot: se pide crearla o entrar. */
+function exigirCuenta() {
+  e = estadoInicial();
+  e.paso = 'cuenta';
+  e.trasCuenta = 'saludar';
+  historial = [];
+  $('mensajes').replaceChildren();
+  abrirCuenta('crear');
+  return preguntar(
+    [`¡Hola! 👋 Bienvenido a *${menu.negocio.nombre}* 🌽`, 'Para hacer tu pedido primero crea tu cuenta (o entra si ya tienes una) 🔐. Así guardamos tus datos y puedes ver cómo va tu pedido.'],
+    [
+      { id: 'cuenta:crear', titulo: 'Crear cuenta', clase: 'principal' },
+      { id: 'cuenta:entrar', titulo: 'Ya tengo cuenta' },
+    ],
+  );
+}
+
+const debeEntrar = () => !sinServidor && !cliente;
+
+async function trasEntrar(nueva) {
+  if (e.trasCuenta === 'saludar') {
+    e.trasCuenta = null;
+    if (nueva) await bot(`¡Listo, ${primerNombre()}! Tu cuenta quedó creada ✅`);
+    return saludar();
+  }
+  const saludo = nueva ? `¡Bienvenido, ${primerNombre()}! Tu cuenta quedó creada 🙌` : `¡Hola de nuevo, ${primerNombre()}! 🙌`;
+  if (e.paso !== 'cuenta') return bot(saludo, opciones);
+  const siguiente = e.trasCuenta;
+  e.trasCuenta = null;
+  await bot(saludo);
+  return siguiente === 'enviar' ? mostrarResumen() : continuar();
+}
+
+async function salir() {
+  try {
+    await api('/api/cuenta/salir', {});
+  } catch {}
+  cliente = null;
+  guardarToken('');
+  pintarCabecera();
+  try {
+    sessionStorage.removeItem(SESION);
+  } catch {}
+  cola = cola.then(reiniciar);
+}
+
+const ICONO_ETAPA = (i, actual) => (i < actual ? '✅' : i === actual ? '👉' : '▫️');
+
+async function verPedidos() {
+  if (sinServidor) return bot([e.pregunta].filter(Boolean), opciones);
+  const volver = opciones; // se quedan los mismos botones (incluido este, para volver a mirar)
+  let r;
+  try {
+    r = await api('/api/cuenta/pedidos');
+  } catch {
+    return bot('No pude conectarme 😕. Intenta de nuevo en un momento.', opciones);
+  }
+  if (r.status === 401) {
+    cliente = null;
+    pintarCabecera();
+    return bot('Para ver tus pedidos entra a tu cuenta 🔐', [{ id: 'abrir:entrar', titulo: 'Entrar a mi cuenta', clase: 'principal' }, ...volver]);
+  }
+  const { pedidos = [], etapas = [] } = r.datos;
+  if (!pedidos.length) return bot(['Todavía no tienes pedidos con tu cuenta. ¡Arma el primero! 🌽', e.pregunta].filter(Boolean), volver);
+  const [p, ...otros] = pedidos;
+  const actual = etapas.findIndex((x) => x.id === p.etapa);
+  const fecha = new Date(p.creado).toLocaleString('es-CO', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+  const partes = [
+    { titulo: `📦 Pedido #${p.id} · ${fecha}`, lineas: p.items.map((i) => [`${i.cantidad} ×`, i.nombre]), datos: [['Va en', p.etapaNombre]] },
+    etapas.map((x, i) => `${ICONO_ETAPA(i, actual)} ${i === actual ? `*${x.nombre}*` : x.nombre}`).join('\n'),
+  ];
+  if (otros.length) partes.push('Tus pedidos anteriores:\n' + otros.map((o) => `• #${o.id}: ${o.etapaNombre}`).join('\n'));
+  if (e.pregunta && e.paso !== 'fin') partes.push(e.pregunta);
+  return bot(partes, volver);
+}
 
 function noEntendi(pista) {
   e.fallos += 1;
@@ -490,6 +724,7 @@ function noEntendi(pista) {
 }
 
 function reiniciar() {
+  if (debeEntrar()) return exigirCuenta();
   e = estadoInicial();
   historial = [];
   $('mensajes').replaceChildren();
@@ -499,6 +734,13 @@ function reiniciar() {
 // ---------- Qué hacer con cada respuesta, según el paso ----------
 
 const PASOS = {
+  async cuenta(m) {
+    const t = m.texto || '';
+    if (m.id === 'cuenta:crear' || (!m.id && contiene(t, ['crear', 'registrar', 'registrarme', 'nueva', 'no tengo']))) return abrirCuenta('crear');
+    if (m.id === 'cuenta:entrar' || (!m.id && contiene(t, ['ya tengo', 'tengo cuenta', 'entrar', 'iniciar sesion', 'si']))) return abrirCuenta('entrar');
+    return noEntendi('Toca *Crear cuenta* si es tu primera vez, o *Ya tengo cuenta* 👇');
+  },
+
   async productos(m) {
     if (m.id === 'continuar') return continuar();
     if (m.id === 'vaciar') {
@@ -600,7 +842,7 @@ const PASOS = {
   },
 
   async nombre(m) {
-    const n = (m.id === 'nombre-guardado' ? leerGuardado()?.nombre : m.texto || '').trim().replace(/\s+/g, ' ').slice(0, 60);
+    const n = (m.id === 'nombre-guardado' ? nombreSugerido() : m.texto || '').trim().replace(/\s+/g, ' ').slice(0, 60);
     if (n.length < 2) return noEntendi('Escríbeme el nombre de quien recibe 🙂');
     e.nombre = n;
     return despues(preguntarPago);
@@ -634,7 +876,7 @@ const PASOS = {
         { id: 'c:nada', titulo: 'Nada, está bien', clase: 'principal' },
       ]);
     }
-    return noEntendi('Toca *Enviar pedido por WhatsApp* para terminar, o *Corregir algo* 👇');
+    return noEntendi('Toca *Enviar pedido* para terminar, o *Corregir algo* 👇');
   },
 
   async corregir(m) {
@@ -652,7 +894,12 @@ const PASOS = {
 
   async fin(m) {
     if (m.id === 'nuevo' || (!m.id && contiene(m.texto, ['otro pedido', 'nuevo pedido', 'pedir otra vez']))) return reiniciar();
-    return bot(`Tu pedido *#${e.pedidoId}* ya está listo. Si no se abrió WhatsApp, toca *Abrir WhatsApp* 👇`, opcionesFin());
+    return bot(
+      sinServidor
+        ? `Tu pedido *#${e.pedidoId}* ya está listo. Si no se abrió WhatsApp, toca *Abrir WhatsApp* 👇`
+        : `Ya recibimos tu pedido *#${e.pedidoId}*. Toca *¿Cómo va mi pedido?* para ver en qué etapa va 👇`,
+      opcionesFin(),
+    );
   },
 
   async cerrado() {
@@ -662,6 +909,8 @@ const PASOS = {
 
 async function atender(m) {
   const texto = m.texto || '';
+  if (m.id === 'estado' || (!m.id && !sinServidor && contiene(texto, FRASES.estado))) return verPedidos();
+  if (m.id?.startsWith('abrir:')) return abrirCuenta(m.id.slice(6));
   if (!m.id) {
     if (contiene(texto, FRASES.humano)) {
       return bot('¡Claro! 🙌 Toca aquí y te atiende la familia Lucianita por WhatsApp:', [hablar(), ...opciones.filter((o) => !o.href)]);
@@ -703,6 +952,7 @@ function escribir(texto) {
 function agregarDesdeMenu(id) {
   const p = productos.get(id);
   $('chat').scrollIntoView({ block: 'start' });
+  if (debeEntrar()) return abrirCuenta($('cuenta').hidden ? 'crear' : modoCuenta);
   cola = cola.then(async () => {
     if (e.paso === 'fin' || e.paso === 'cerrado') {
       if (e.paso === 'cerrado') return;
@@ -755,17 +1005,35 @@ function pintarMenuPagina() {
   }
 }
 
+/** Pide el menú al servidor de pedidos; si no responde en 6 s, null. */
+async function menuDelServidor(servidor) {
+  try {
+    const r = await fetch(`${servidor}/api/menu`, { cache: 'no-store', signal: AbortSignal.timeout(6000) });
+    return r.ok ? await r.json() : null;
+  } catch {
+    return null;
+  }
+}
+
 async function iniciar() {
   try {
     const r = await fetch(ESTATICO ? 'menu.json' : '/api/menu', { cache: 'no-cache' });
     if (!r.ok) throw new Error(String(r.status));
     menu = await r.json();
-    if (ESTATICO) {
+    // Página de GitHub Pages con servidor de pedidos: los pedidos llegan directo al tablero.
+    const servidor = ESTATICO && /^https:\/\/[^/\s]+$/.test(menu.servidor || '') ? menu.servidor : '';
+    const delServidor = servidor ? await menuDelServidor(servidor) : null;
+    if (delServidor) {
+      menu = { ...delServidor, servidor };
+      BASE = servidor;
+      sinServidor = false;
+    }
+    if (ESTATICO) document.querySelectorAll('a[data-hablar]').forEach((a) => (a.href = enlaceHablar()));
+    if (sinServidor) {
       // Sin servidor, el horario se calcula aquí con la hora de Colombia.
       const { estadoHorario } = await import('./js/horario.js');
       const h = estadoHorario(menu.horarioConfig, new Date());
       menu.horario = { abierto: h.abierto, proximaApertura: h.proximaApertura || null, aceptaPedidos: h.abierto || menu.horarioConfig?.aceptar_pedidos_fuera_de_horario !== false };
-      document.querySelectorAll('a[data-hablar]').forEach((a) => (a.href = enlaceHablar()));
     }
   } catch {
     $('mensajes').append(Object.assign(document.createElement('div'), { className: 'burbuja bot', textContent: 'No pude cargar el menú 😕. Recarga la página en un momento.' }));
@@ -775,6 +1043,25 @@ async function iniciar() {
   productos = new Map(menu.productos.map((p) => [p.id, p]));
   catalogo = prepararCatalogo(menu.productos);
   pintarMenuPagina();
+
+  if (!sinServidor) {
+    try {
+      cliente = (await api('/api/cuenta')).datos.cliente || null;
+    } catch {}
+    pintarCabecera();
+    $('cuenta').addEventListener('submit', enviarCuenta);
+    $('pestana-crear').addEventListener('click', () => abrirCuenta('crear'));
+    $('pestana-entrar').addEventListener('click', () => abrirCuenta('entrar'));
+    $('cuenta-cerrar').addEventListener('click', cerrarCuenta);
+    $('cuenta').addEventListener('keydown', (ev) => ev.key === 'Escape' && cerrarCuenta());
+    $('ver-clave').addEventListener('click', () => {
+      const ver = $('cuenta-clave').type === 'password';
+      $('cuenta-clave').type = ver ? 'text' : 'password';
+      $('ver-clave').textContent = ver ? 'Ocultar' : 'Ver';
+      $('ver-clave').setAttribute('aria-pressed', String(ver));
+    });
+    $('boton-cuenta').addEventListener('click', () => (cliente ? salir() : abrirCuenta('entrar')));
+  }
 
   $('entrada').addEventListener('submit', (ev) => {
     ev.preventDefault();
@@ -790,7 +1077,7 @@ async function iniciar() {
   // ¿Ya había una conversación en esta pestaña? (ej. fue a WhatsApp y volvió)
   try {
     const s = JSON.parse(sessionStorage.getItem(SESION) || 'null');
-    if (s?.historial?.length && s.e) {
+    if (s?.historial?.length && s.e && !debeEntrar()) {
       e = { ...estadoInicial(), ...s.e };
       // Productos que ya no existen o cambiaron de precio: se usan los del menú actual.
       for (const id of Object.keys(e.carrito)) if (!productos.has(id)) delete e.carrito[id];
@@ -802,7 +1089,7 @@ async function iniciar() {
     }
   } catch {}
   e = estadoInicial();
-  cola = cola.then(saludar);
+  cola = cola.then(debeEntrar() ? exigirCuenta : saludar);
 }
 
 iniciar();

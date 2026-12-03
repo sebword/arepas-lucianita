@@ -147,5 +147,6 @@
     "_nota": "PENDIENTE: con dias=null el bot atiende siempre. Un día con null = cerrado ese día.",
     "aceptar_pedidos_fuera_de_horario": true
   },
-  "whatsapp": "573188474325"
+  "whatsapp": "573188474325",
+  "servidor": "https://slightly-stomach-census-hosting.trycloudflare.com"
 }
