@@ -174,7 +174,7 @@ function pintarOpciones() {
 
 function guardarSesion() {
   try {
-    sessionStorage.setItem(SESION, JSON.stringify({ e, historial: historial.slice(-80), opciones }));
+    sessionStorage.setItem(SESION, JSON.stringify({ e, historial: historial.slice(-80), opciones, pasos }));
   } catch {}
 }
 
@@ -204,11 +204,41 @@ async function bot(partes, nuevasOpciones = [], { fallo = false } = {}) {
   guardarSesion();
 }
 
-/** Igual que bot(), pero recuerda la pregunta para poder repetirla. */
+// ---------- Atrás: volver al paso anterior del pedido ----------
+// Cada pregunta del pedido se guarda con el estado de ese momento. "← Atrás" vuelve a la anterior
+// con los datos que había entonces, para corregir lo que se respondió mal.
+let pasos = []; // [{ e, partes, opciones }]
+const SIN_ATRAS = ['cuenta', 'cantidad', 'fin', 'cerrado'];
+const BOTON_ATRAS = { id: 'atras', titulo: '← Atrás', clase: 'naranja' };
+const FRASES_ATRAS = ['atras', 'volver', 'regresar', 'devolver', 'paso anterior', 'me equivoque', 'volver atras', 'ir atras'];
+const copia = (x) => JSON.parse(JSON.stringify(x));
+const conAtras = (lista) => (pasos.length > 1 && !SIN_ATRAS.includes(e.paso) ? [...lista.filter((o) => o.id !== 'atras'), BOTON_ATRAS] : lista);
+
+function recordarPaso(partes, nuevasOpciones) {
+  if (e.paso === 'productos' && !unidades()) pasos = []; // empieza un pedido
+  if (['fin', 'cerrado', 'cuenta'].includes(e.paso)) pasos = [];
+  if (SIN_ATRAS.includes(e.paso)) return;
+  const paso = { e: copia(e), partes: copia(partes), opciones: copia(nuevasOpciones.filter((o) => o.id !== 'atras')) };
+  // La misma pregunta repetida (ej. el carrito después de sumar algo) reemplaza a la anterior.
+  if (pasos.at(-1)?.e.paso === e.paso) pasos[pasos.length - 1] = paso;
+  else pasos.push(paso);
+  if (pasos.length > 30) pasos.shift();
+}
+
+async function volverAtras() {
+  if (pasos.length < 2) return bot(['No hay un paso anterior 🙂.', e.pregunta].filter(Boolean), opciones);
+  pasos.pop();
+  const anterior = pasos.at(-1);
+  e = { ...copia(anterior.e), fallos: 0 };
+  return bot(['↩️ Volvamos al paso anterior.', ...anterior.partes], conAtras(anterior.opciones));
+}
+
+/** Igual que bot(), pero recuerda la pregunta para poder repetirla (y volver a ella con "← Atrás"). */
 function preguntar(partes, nuevasOpciones) {
   const lista = [partes].flat().filter(Boolean);
   e.pregunta = typeof lista.at(-1) === 'string' ? lista.at(-1) : '';
-  return bot(lista, nuevasOpciones);
+  recordarPaso(lista, nuevasOpciones);
+  return bot(lista, conAtras(nuevasOpciones));
 }
 
 // ---------------------------------------------------------------------------
@@ -1059,6 +1089,7 @@ const PASOS = {
 
 async function atender(m) {
   const texto = m.texto || '';
+  if (m.id === 'atras' || (!m.id && pasos.length > 1 && !SIN_ATRAS.includes(e.paso) && FRASES_ATRAS.includes(normalizar(texto)))) return volverAtras();
   if (m.id === 'estado' || (!m.id && !sinServidor && contiene(texto, FRASES.estado))) return verPedidos();
   if (m.id?.startsWith('abrir:')) return abrirCuenta(m.id.slice(6));
   if (m.id === 'perfil') return abrirPerfil();
@@ -1240,6 +1271,7 @@ async function iniciar() {
       historial = s.historial;
       historial.forEach(pintar);
       opciones = s.opciones || [];
+      pasos = Array.isArray(s.pasos) ? s.pasos : [];
       pintarOpciones();
       return;
     }
