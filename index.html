@@ -38,6 +38,7 @@
             <p class="chat-nombre">Asistente Lucianita</p>
             <p class="chat-estado"><span class="punto" aria-hidden="true"></span> <span id="chat-saludo">Te ayuda a armar tu pedido</span></p>
           </div>
+          <button type="button" id="boton-perfil" class="chat-cuenta" hidden>Mi perfil</button>
           <button type="button" id="boton-cuenta" class="chat-cuenta" hidden>Entrar</button>
           <button type="button" id="reiniciar" class="chat-reiniciar" title="Empezar de nuevo" aria-label="Empezar de nuevo">↺</button>
         </div>
@@ -48,12 +49,13 @@
             <button type="button" role="tab" id="pestana-entrar" aria-selected="false">Ya tengo cuenta</button>
           </div>
           <p class="cuenta-ayuda" id="cuenta-ayuda">Crea tu cuenta para pedir: guardamos tu dirección y puedes ver cómo va tu pedido.</p>
-          <div id="campo-nombre">
-            <label for="cuenta-nombre">Tu nombre</label>
-            <input id="cuenta-nombre" name="nombre" autocomplete="name" maxlength="60" placeholder="Ej. Ana Gómez">
+          <label for="cuenta-usuario" id="etiqueta-usuario">Usuario</label>
+          <input id="cuenta-usuario" name="usuario" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="40" placeholder="Ej. ana.gomez">
+          <p class="cuenta-nota" id="nota-usuario">Letras o números, sin espacios. Con él entras después.</p>
+          <div id="campo-celular">
+            <label for="cuenta-celular">Celular</label>
+            <input id="cuenta-celular" name="celular" type="tel" inputmode="numeric" autocomplete="tel-national" maxlength="20" placeholder="318 123 4567">
           </div>
-          <label for="cuenta-celular">Celular</label>
-          <input id="cuenta-celular" name="celular" type="tel" inputmode="numeric" autocomplete="tel-national" maxlength="20" placeholder="318 123 4567">
           <label for="cuenta-clave">Contraseña</label>
           <div class="cuenta-clave">
             <input id="cuenta-clave" name="clave" type="password" autocomplete="new-password" maxlength="200">
@@ -64,6 +66,34 @@
           <button type="submit" class="cuenta-enviar" id="cuenta-enviar">Crear cuenta y pedir</button>
           <p class="cuenta-privacidad">Usamos tus datos solo para tus pedidos de Arepas Lucianita.</p>
           <button type="button" id="cuenta-cerrar" class="cuenta-cerrar">← Volver al chat</button>
+        </form>
+        <form id="perfil" class="cuenta perfil" hidden novalidate aria-labelledby="perfil-titulo">
+          <h2 id="perfil-titulo" class="perfil-titulo">Mi perfil</h2>
+          <p class="cuenta-ayuda">Usuario: <strong id="perfil-usuario"></strong></p>
+          <p class="perfil-descuento" id="perfil-descuento" hidden></p>
+          <label for="perfil-nombre">Nombre completo</label>
+          <input id="perfil-nombre" autocomplete="name" maxlength="80" placeholder="Ej. Ana María Gómez">
+          <label for="perfil-celular">Celular</label>
+          <input id="perfil-celular" type="tel" inputmode="numeric" autocomplete="tel-national" maxlength="20" placeholder="318 123 4567">
+          <label for="perfil-correo">Correo electrónico</label>
+          <input id="perfil-correo" type="email" autocomplete="email" autocapitalize="none" spellcheck="false" maxlength="254" placeholder="ana@gmail.com">
+          <label for="perfil-ciudad">Ciudad</label>
+          <select id="perfil-ciudad"><option value="">Elige tu ciudad</option></select>
+          <label for="perfil-barrio">Barrio</label>
+          <input id="perfil-barrio" maxlength="60" placeholder="Ej. San Fernando">
+          <label for="perfil-direccion">Dirección</label>
+          <input id="perfil-direccion" autocomplete="street-address" maxlength="120" placeholder="Ej. Calle 10 # 5-20, apto 301">
+          <div class="perfil-mapa" id="perfil-mapa-caja">
+            <p class="cuenta-nota" id="perfil-mapa-nota">Escribe tu dirección para verla en el mapa.</p>
+            <iframe id="perfil-mapa" title="Mapa de tu dirección" loading="lazy" referrerpolicy="no-referrer" hidden></iframe>
+          </div>
+          <label class="perfil-confirmar" id="perfil-confirmar-caja" hidden>
+            <input type="checkbox" id="perfil-confirmar">
+            <span>Sí, mi dirección es ahí</span>
+          </label>
+          <p class="cuenta-error" id="perfil-error" role="alert" hidden></p>
+          <button type="submit" class="cuenta-enviar" id="perfil-guardar">Guardar perfil</button>
+          <button type="button" id="perfil-cerrar" class="cuenta-cerrar">← Volver al chat</button>
         </form>
         <div id="mensajes" class="chat-mensajes" role="log" aria-live="polite" aria-relevant="additions"></div>
         <div id="opciones" class="chat-opciones" role="group" aria-label="Respuestas rápidas"></div>

@@ -56,7 +56,7 @@ let e; // estado del pedido
 let historial = []; // mensajes ya mostrados (para restaurar la conversación)
 let opciones = []; // botones de respuesta rápida visibles
 let cola = Promise.resolve(); // los mensajes se atienden en orden, uno a la vez
-let cliente = null; // con servidor: { nombre, celular, ciudad, barrio, direccion } si entró a su cuenta
+let cliente = null; // con servidor: { usuario, nombre, celular, correo, ciudad, barrio, direccion, faltan, descuento… } si entró
 
 const estadoInicial = () => ({
   paso: 'productos',
@@ -116,6 +116,7 @@ function pintarTarjeta(d) {
     fila(tabla, 'Subtotal', pesos(d.subtotal), 'suave');
     fila(tabla, 'Domicilio', d.envio === null ? 'por confirmar' : d.envio === 0 ? 'gratis' : pesos(d.envio), 'suave');
   }
+  if (d.descuento) fila(tabla, '⭐ Descuento perfil', `-${pesos(d.descuento)}`, 'suave');
   if (d.total) fila(tabla, d.envio === null ? 'Total + domicilio' : 'Total', pesos(d.total), 'total');
   div.append(tabla);
   if (d.datos?.length) {
@@ -247,7 +248,11 @@ function leerGuardado() {
 }
 
 const nombreSugerido = () => (sinServidor ? leerGuardado()?.nombre : cliente?.nombre) || '';
-const primerNombre = () => (cliente?.nombre || '').split(' ')[0];
+const primerNombre = () => (cliente?.nombre || cliente?.usuario || '').split(' ')[0];
+
+/** Descuento (en pesos) que se aplicará al pedido actual: perfil completo y sin usar. */
+const descuentoPedido = () =>
+  !sinServidor && cliente?.descuento?.disponible ? Math.min(subtotal(), Math.round((subtotal() * cliente.descuento.porcentaje) / 100)) : 0;
 
 function numeroEn(texto) {
   const n = normalizar(texto);
@@ -311,6 +316,7 @@ async function saludar() {
   if (!h.abierto) {
     partes.push(`⏰ Ahora estamos cerrados${h.proximaApertura ? ` (abrimos ${h.proximaApertura})` : ''}, pero puedes dejar tu pedido y lo despachamos apenas abramos.`);
   }
+  if (cliente && !sinServidor && invitacionPerfil()) partes.push(invitacionPerfil());
   partes.push('Soy el asistente de pedidos. Toca las arepas que quieres o escríbeme, por ejemplo: *2 rellenas y 1 de chía*.');
   e.paso = 'productos';
   return preguntar(partes, cliente ? [...opcionesProductos(), opcionEstado()] : opcionesProductos());
@@ -410,7 +416,7 @@ function mostrarResumen() {
   if (e.notas) datos.push(['Notas', e.notas]);
   return preguntar(
     [
-      { titulo: '🧾 Resumen de tu pedido', lineas: lineas(), subtotal: subtotal(), envio, total: subtotal() + (envio || 0), datos },
+      { titulo: '🧾 Resumen de tu pedido', lineas: lineas(), subtotal: subtotal(), envio, descuento: descuentoPedido(), total: subtotal() + (envio || 0) - descuentoPedido(), datos },
       envio === null
         ? `El valor del domicilio te lo confirmamos antes de despacharlo. ${TEXTO_ENVIAR()}`
         : TEXTO_ENVIAR(),
@@ -513,14 +519,18 @@ async function pedidoListo(datos) {
     return;
   }
   // Con servidor: el pedido ya quedó guardado y está en el tablero. Nada de WhatsApp.
-  if (cliente) cliente = { ...cliente, ciudad: e.ciudad, barrio: e.barrio, direccion: e.direccion };
   e.whatsappUrl = null;
+  try {
+    cliente = (await api('/api/cuenta')).datos.cliente || cliente; // dirección y descuento al día
+  } catch {}
+  pintarCabecera();
   await bot(
     [
       `¡Listo${cliente ? ', ' + primerNombre() : ''}! Recibimos tu pedido *#${datos.pedidoId}* 🎉`,
+      datos.descuento ? `Se aplicó tu descuento por perfil completo: *-${pesos(datos.descuento)}* ⭐` : null,
       'Ya está en nuestra lista, en la etapa *Ingresó*. Toca *¿Cómo va mi pedido?* cuando quieras para ver cómo avanza.',
       '¡Gracias por pedir a Arepas Lucianita! 🌽',
-    ],
+    ].filter(Boolean),
     opcionesFin(),
   );
 }
@@ -554,6 +564,8 @@ async function api(ruta, cuerpo) {
 function pintarCabecera() {
   if (sinServidor) return;
   $('boton-cuenta').hidden = false;
+  $('boton-perfil').hidden = !cliente;
+  $('boton-perfil').textContent = cliente?.faltan?.length && cliente.descuento?.porcentaje && !cliente.descuento.usado ? '⭐ Mi perfil' : 'Mi perfil';
   $('boton-cuenta').textContent = cliente ? 'Salir' : 'Entrar';
   $('boton-cuenta').setAttribute('aria-label', cliente ? 'Salir de mi cuenta' : 'Entrar a mi cuenta');
   $('chat-saludo').textContent = cliente ? `Hola, ${primerNombre()} 👋` : 'Te ayuda a armar tu pedido';
@@ -572,8 +584,8 @@ function pedirCuenta(siguiente, intro) {
 }
 
 const TEXTOS_CUENTA = {
-  crear: { ayuda: 'Para pedir necesitas tu cuenta: guardamos tu dirección y puedes ver cómo va tu pedido.', boton: 'Crear cuenta', autocompletar: 'new-password' },
-  entrar: { ayuda: 'Entra con el celular y la contraseña de tu cuenta.', boton: 'Entrar', autocompletar: 'current-password' },
+  crear: { ayuda: 'Para pedir necesitas tu cuenta: crea tu usuario, tu celular y una contraseña.', boton: 'Crear cuenta', autocompletar: 'new-password' },
+  entrar: { ayuda: 'Entra con tu usuario o tu celular, y tu contraseña.', boton: 'Entrar', autocompletar: 'current-password' },
 };
 let modoCuenta = 'crear';
 
@@ -582,15 +594,19 @@ function abrirCuenta(modo) {
   const t = TEXTOS_CUENTA[modo];
   $('pestana-crear').setAttribute('aria-selected', String(modo === 'crear'));
   $('pestana-entrar').setAttribute('aria-selected', String(modo === 'entrar'));
-  $('campo-nombre').hidden = modo !== 'crear';
+  $('campo-celular').hidden = modo !== 'crear';
+  $('nota-usuario').hidden = modo !== 'crear';
   $('nota-clave').hidden = modo !== 'crear';
+  $('etiqueta-usuario').textContent = modo === 'crear' ? 'Usuario' : 'Usuario o celular';
+  $('cuenta-usuario').placeholder = modo === 'crear' ? 'Ej. ana.gomez' : 'Ej. ana.gomez o 318 123 4567';
   $('cuenta-ayuda').textContent = t.ayuda;
   $('cuenta-enviar').textContent = e?.paso === 'cuenta' ? `${t.boton} y seguir` : t.boton;
   $('cuenta-clave').autocomplete = t.autocompletar;
   $('cuenta-error').hidden = true;
   $('cuenta-cerrar').hidden = !cliente && e?.trasCuenta === 'saludar'; // sin cuenta no hay bot
   $('cuenta').hidden = false;
-  (modo === 'crear' && !$('cuenta-nombre').value ? $('cuenta-nombre') : $('cuenta-celular').value ? $('cuenta-clave') : $('cuenta-celular')).focus();
+  $('perfil').hidden = true;
+  (!$('cuenta-usuario').value ? $('cuenta-usuario') : modo === 'crear' && !$('cuenta-celular').value ? $('cuenta-celular') : $('cuenta-clave')).focus();
 }
 
 function cerrarCuenta() {
@@ -609,19 +625,21 @@ function errorCuenta(texto) {
 
 async function enviarCuenta(ev) {
   ev.preventDefault();
+  const usuario = $('cuenta-usuario').value.trim();
   const celular = $('cuenta-celular').value;
   const clave = $('cuenta-clave').value;
-  const nombre = $('cuenta-nombre').value.trim();
-  if (modoCuenta === 'crear' && nombre.length < 2) return errorCuenta('Escribe tu nombre.');
-  if (celular.replace(/\D/g, '').length < 10) return errorCuenta('Escribe tu celular de 10 dígitos.');
-  if (modoCuenta === 'crear' && clave.length < 8) return errorCuenta('La contraseña debe tener mínimo 8 caracteres.');
+  if (modoCuenta === 'crear') {
+    if (!/^[a-zA-Z0-9._-]{3,30}$/.test(usuario)) return errorCuenta('El usuario debe tener de 3 a 30 letras o números, sin espacios ni tildes.');
+    if (celular.replace(/\D/g, '').length < 10) return errorCuenta('Escribe tu celular de 10 dígitos.');
+    if (clave.length < 8) return errorCuenta('La contraseña debe tener mínimo 8 caracteres.');
+  } else if (!usuario) return errorCuenta('Escribe tu usuario o tu celular.');
   if (!clave) return errorCuenta('Escribe tu contraseña.');
   $('cuenta-enviar').disabled = true;
   let r;
   try {
     r = modoCuenta === 'crear'
-      ? await api('/api/cuenta/registro', { nombre, celular, clave })
-      : await api('/api/cuenta/entrar', { celular, clave });
+      ? await api('/api/cuenta/registro', { usuario, celular, clave })
+      : await api('/api/cuenta/entrar', { usuario, clave });
   } catch {
     r = { ok: false, datos: { error: 'No pude comunicarme con el servidor de pedidos. Intenta de nuevo en un momento.' } };
   } finally {
@@ -657,6 +675,13 @@ function exigirCuenta() {
 
 const debeEntrar = () => !sinServidor && !cliente;
 
+const invitacionPerfil = () => {
+  const d = cliente?.descuento;
+  return d?.porcentaje && !d.usado && cliente.faltan?.length
+    ? `⭐ Completa tu perfil en *Mi perfil* (nombre completo, correo y tu dirección en el mapa) y tienes *${d.porcentaje}% de descuento* en tu próximo pedido.`
+    : null;
+};
+
 async function trasEntrar(nueva) {
   if (e.trasCuenta === 'saludar') {
     e.trasCuenta = null;
@@ -677,11 +702,135 @@ async function salir() {
   } catch {}
   cliente = null;
   guardarToken('');
+  $('perfil').hidden = true;
   pintarCabecera();
   try {
     sessionStorage.removeItem(SESION);
   } catch {}
   cola = cola.then(reiniciar);
+}
+
+// ---------- Mi perfil: datos para el descuento y la dirección confirmada en el mapa ----------
+
+let mapaTimer;
+const textoDireccion = () => {
+  const ciudad = menu.ciudades.find((c) => c.id === $('perfil-ciudad').value);
+  const direccion = $('perfil-direccion').value.trim();
+  if (!ciudad || direccion.length < 6) return '';
+  return [direccion, $('perfil-barrio').value.trim(), ciudad.nombre, 'Valle del Cauca', 'Colombia'].filter(Boolean).join(', ');
+};
+
+/** Muestra la dirección en Google Maps para que el cliente confirme que es ahí. */
+function pintarMapa() {
+  const texto = textoDireccion();
+  const mapa = $('perfil-mapa');
+  $('perfil-confirmar-caja').hidden = !texto;
+  if (!texto) {
+    mapa.hidden = true;
+    mapa.removeAttribute('src');
+    $('perfil-mapa-nota').textContent = 'Escribe tu ciudad y tu dirección para verla en el mapa.';
+    return;
+  }
+  const src = `https://www.google.com/maps?q=${encodeURIComponent(texto)}&z=17&output=embed`;
+  if (mapa.getAttribute('src') !== src) mapa.src = src;
+  mapa.hidden = false;
+  $('perfil-mapa-nota').textContent = '¿El punto quedó en tu casa? Si no, corrige la dirección (agrega el barrio o el número).';
+}
+
+function cambioDireccion() {
+  $('perfil-confirmar').checked = false; // otra dirección: hay que confirmarla de nuevo
+  clearTimeout(mapaTimer);
+  mapaTimer = setTimeout(pintarMapa, 700);
+}
+
+function pintarDescuento() {
+  const d = cliente.descuento;
+  const caja = $('perfil-descuento');
+  caja.hidden = !d?.porcentaje;
+  caja.classList.toggle('listo', Boolean(cliente.perfilCompleto));
+  if (!d?.porcentaje) return;
+  caja.textContent = d.disponible
+    ? `✅ ¡Perfil completo! Tienes ${d.porcentaje}% de descuento en tu próximo pedido.`
+    : d.usado
+      ? '✅ Perfil completo. Ya usaste tu descuento de bienvenida.'
+      : `⭐ Completa tu perfil y obtén ${d.porcentaje}% de descuento en tu próximo pedido. Te falta: ${cliente.faltan.join(', ')}.`;
+}
+
+function abrirPerfil() {
+  if (!cliente) return abrirCuenta('entrar');
+  $('cuenta').hidden = true;
+  $('perfil-usuario').textContent = cliente.usuario || cliente.celular;
+  const sel = $('perfil-ciudad');
+  if (sel.options.length <= 1) for (const c of menu.ciudades) sel.append(new Option(c.nombre, c.id));
+  $('perfil-nombre').value = cliente.nombre || '';
+  $('perfil-celular').value = cliente.celular ? cliente.celular.replace(/^57/, '') : '';
+  $('perfil-correo').value = cliente.correo || '';
+  sel.value = cliente.ciudad || '';
+  $('perfil-barrio').value = cliente.barrio || '';
+  $('perfil-direccion').value = cliente.direccion || '';
+  $('perfil-confirmar').checked = Boolean(cliente.direccionConfirmada);
+  $('perfil-error').hidden = true;
+  pintarDescuento();
+  pintarMapa();
+  $('perfil').hidden = false;
+  $('perfil').scrollTop = 0;
+  $('perfil-nombre').focus();
+}
+
+function cerrarPerfil() {
+  $('perfil').hidden = true;
+  $('texto').focus();
+}
+
+async function guardarPerfil(ev) {
+  ev.preventDefault();
+  const error = $('perfil-error');
+  error.hidden = true;
+  const correo = $('perfil-correo').value.trim();
+  if (correo && !/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(correo)) {
+    error.textContent = 'Ese correo no parece válido (ej. ana@gmail.com).';
+    error.hidden = false;
+    return;
+  }
+  $('perfil-guardar').disabled = true;
+  let r;
+  try {
+    r = await api('/api/cuenta/perfil', {
+      nombre: $('perfil-nombre').value,
+      celular: $('perfil-celular').value,
+      correo,
+      ciudad: $('perfil-ciudad').value,
+      barrio: $('perfil-barrio').value,
+      direccion: $('perfil-direccion').value,
+      direccionConfirmada: $('perfil-confirmar').checked,
+    });
+  } catch {
+    r = { ok: false, datos: { error: 'No pude comunicarme con el servidor. Intenta de nuevo en un momento.' } };
+  } finally {
+    $('perfil-guardar').disabled = false;
+  }
+  if (r.status === 401) {
+    cliente = null;
+    guardarToken('');
+    pintarCabecera();
+    $('perfil').hidden = true;
+    return abrirCuenta('entrar');
+  }
+  if (!r.ok) {
+    error.textContent = r.datos.error || 'No se pudo guardar. Intenta de nuevo.';
+    error.hidden = false;
+    return;
+  }
+  cliente = r.datos.cliente;
+  pintarCabecera();
+  cerrarPerfil();
+  const d = cliente.descuento;
+  const texto = r.datos.recienCompleto && d?.disponible
+    ? `¡Perfil completo, ${primerNombre()}! 🎉 Tienes *${d.porcentaje}% de descuento* en tu próximo pedido; se aplica solo al enviarlo.`
+    : cliente.faltan.length && d?.porcentaje && !d.usado
+      ? `Guardé tu perfil 👍. Para el descuento te falta: ${cliente.faltan.join(', ')}.`
+      : 'Guardé tu perfil 👍';
+  cola = cola.then(() => bot([texto, e.pregunta].filter(Boolean), opciones)).catch((err) => console.error(err));
 }
 
 const ICONO_ETAPA = (i, actual) => (i < actual ? '✅' : i === actual ? '👉' : '▫️');
@@ -911,6 +1060,7 @@ async function atender(m) {
   const texto = m.texto || '';
   if (m.id === 'estado' || (!m.id && !sinServidor && contiene(texto, FRASES.estado))) return verPedidos();
   if (m.id?.startsWith('abrir:')) return abrirCuenta(m.id.slice(6));
+  if (m.id === 'perfil') return abrirPerfil();
   if (!m.id) {
     if (contiene(texto, FRASES.humano)) {
       return bot('¡Claro! 🙌 Toca aquí y te atiende la familia Lucianita por WhatsApp:', [hablar(), ...opciones.filter((o) => !o.href)]);
@@ -1061,6 +1211,11 @@ async function iniciar() {
       $('ver-clave').setAttribute('aria-pressed', String(ver));
     });
     $('boton-cuenta').addEventListener('click', () => (cliente ? salir() : abrirCuenta('entrar')));
+    $('boton-perfil').addEventListener('click', abrirPerfil);
+    $('perfil').addEventListener('submit', guardarPerfil);
+    $('perfil-cerrar').addEventListener('click', cerrarPerfil);
+    $('perfil').addEventListener('keydown', (ev) => ev.key === 'Escape' && cerrarPerfil());
+    for (const id of ['perfil-ciudad', 'perfil-barrio', 'perfil-direccion']) $(id).addEventListener('input', cambioDireccion);
   }
 
   $('entrada').addEventListener('submit', (ev) => {
