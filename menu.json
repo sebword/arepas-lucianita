@@ -110,6 +110,13 @@
       "costoPorDefecto": null
     },
     {
+      "id": "jamundi",
+      "nombre": "Jamundí",
+      "validarBarrio": false,
+      "barrios": [],
+      "costoPorDefecto": null
+    },
+    {
       "id": "palmira",
       "nombre": "Palmira",
       "validarBarrio": false,
