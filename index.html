@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="es-CO" data-modo="estatico">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#FF751F">
+  <meta name="description" content="Arepas Lucianita: puro maíz del molino a tu mesa. Pide tus arepas a domicilio en Cali, Jamundí y Palmira.">
+  <title>Arepas Lucianita · Puro maíz del molino a tu mesa</title>
+  <link rel="icon" href="img/icono.png">
+  <link rel="apple-touch-icon" href="img/icono.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@400;500;700;900&display=swap">
+  <link rel="stylesheet" href="estilos.css">
+  <script type="module" src="chat.js"></script>
+</head>
+<body>
+  <a class="saltar" href="#chat">Ir al asistente de pedidos</a>
+
+  <header class="portada">
+    <div class="portada-franja" aria-hidden="true"></div>
+    <div class="portada-contenido">
+      <div class="portada-texto">
+        <img class="logo" src="img/logo.png" alt="Arepas Lucianita, puro maíz del molino a tu mesa" width="640" height="589">
+        <h1>Puro maíz,<br>del molino a tu mesa</h1>
+        <p class="bajada">Arepas artesanales con domicilio en <strong>Cali</strong>, <strong>Jamundí</strong> y <strong>Palmira</strong>. Arma tu pedido aquí con nuestro asistente y llega listo a nuestro WhatsApp.</p>
+        <ul class="sellos">
+          <li><span aria-hidden="true">🌽</span> 100 % maíz</li>
+          <li><span aria-hidden="true">🛵</span> Domicilios</li>
+          <li><span aria-hidden="true">💵</span> Efectivo o Nequi</li>
+        </ul>
+      </div>
+
+      <section id="chat" class="chat" aria-label="Asistente de pedidos">
+        <div class="chat-cabeza">
+          <img src="img/icono.png" alt="" width="44" height="44">
+          <div>
+            <p class="chat-nombre">Asistente Lucianita</p>
+            <p class="chat-estado"><span class="punto" aria-hidden="true"></span> <span id="chat-saludo">Te ayuda a armar tu pedido</span></p>
+          </div>
+          <button type="button" id="boton-perfil" class="chat-cuenta" hidden>Mi perfil</button>
+          <button type="button" id="boton-cuenta" class="chat-cuenta" hidden>Entrar</button>
+          <button type="button" id="reiniciar" class="chat-reiniciar" title="Empezar de nuevo" aria-label="Empezar de nuevo">↺</button>
+        </div>
+        <form id="cuenta" class="cuenta" hidden novalidate aria-labelledby="cuenta-titulo">
+          <h2 id="cuenta-titulo" class="oculto">Tu cuenta</h2>
+          <div class="cuenta-pestanas" role="tablist">
+            <button type="button" role="tab" id="pestana-crear" aria-selected="true">Crear cuenta</button>
+            <button type="button" role="tab" id="pestana-entrar" aria-selected="false">Ya tengo cuenta</button>
+          </div>
+          <p class="cuenta-ayuda" id="cuenta-ayuda">Crea tu cuenta para pedir: guardamos tu dirección y puedes ver cómo va tu pedido.</p>
+          <label for="cuenta-usuario" id="etiqueta-usuario">Usuario</label>
+          <input id="cuenta-usuario" name="usuario" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="40" placeholder="Ej. ana.gomez">
+          <p class="cuenta-nota" id="nota-usuario">Letras o números, sin espacios. Con él entras después.</p>
+          <div id="campo-celular">
+            <label for="cuenta-celular">Celular</label>
+            <input id="cuenta-celular" name="celular" type="tel" inputmode="numeric" autocomplete="tel-national" maxlength="20" placeholder="318 123 4567">
+          </div>
+          <label for="cuenta-clave">Contraseña</label>
+          <div class="cuenta-clave">
+            <input id="cuenta-clave" name="clave" type="password" autocomplete="new-password" maxlength="200">
+            <button type="button" id="ver-clave" aria-label="Mostrar contraseña" aria-pressed="false">Ver</button>
+          </div>
+          <p class="cuenta-nota" id="nota-clave">Mínimo 8 caracteres.</p>
+          <p class="cuenta-error" id="cuenta-error" role="alert" hidden></p>
+          <button type="submit" class="cuenta-enviar" id="cuenta-enviar">Crear cuenta y pedir</button>
+          <p class="cuenta-privacidad">Usamos tus datos solo para tus pedidos de Arepas Lucianita.</p>
+          <button type="button" id="cuenta-cerrar" class="cuenta-cerrar">← Volver al chat</button>
+        </form>
+        <form id="perfil" class="cuenta perfil" hidden novalidate aria-labelledby="perfil-titulo">
+          <h2 id="perfil-titulo" class="perfil-titulo">Mi perfil</h2>
+          <p class="cuenta-ayuda">Usuario: <strong id="perfil-usuario"></strong></p>
+          <p class="perfil-descuento" id="perfil-descuento" hidden></p>
+          <label for="perfil-nombre">Nombre completo</label>
+          <input id="perfil-nombre" autocomplete="name" maxlength="80" placeholder="Ej. Ana María Gómez">
+          <label for="perfil-celular">Celular</label>
+          <input id="perfil-celular" type="tel" inputmode="numeric" autocomplete="tel-national" maxlength="20" placeholder="318 123 4567">
+          <label for="perfil-correo">Correo electrónico</label>
+          <input id="perfil-correo" type="email" autocomplete="email" autocapitalize="none" spellcheck="false" maxlength="254" placeholder="ana@gmail.com">
+          <label for="perfil-ciudad">Ciudad</label>
+          <select id="perfil-ciudad"><option value="">Elige tu ciudad</option></select>
+          <label for="perfil-barrio">Barrio</label>
+          <input id="perfil-barrio" maxlength="60" placeholder="Ej. San Fernando">
+          <label for="perfil-direccion">Dirección</label>
+          <input id="perfil-direccion" autocomplete="street-address" maxlength="120" placeholder="Ej. Calle 10 # 5-20, apto 301">
+          <div class="perfil-mapa" id="perfil-mapa-caja">
+            <p class="cuenta-nota" id="perfil-mapa-nota">Escribe tu dirección para verla en el mapa.</p>
+            <iframe id="perfil-mapa" title="Mapa de tu dirección" loading="lazy" referrerpolicy="no-referrer" hidden></iframe>
+          </div>
+          <label class="perfil-confirmar" id="perfil-confirmar-caja" hidden>
+            <input type="checkbox" id="perfil-confirmar">
+            <span>Sí, mi dirección es ahí</span>
+          </label>
+          <p class="cuenta-error" id="perfil-error" role="alert" hidden></p>
+          <button type="submit" class="cuenta-enviar" id="perfil-guardar">Guardar perfil</button>
+          <button type="button" id="perfil-cerrar" class="cuenta-cerrar">← Volver al chat</button>
+        </form>
+        <div id="mensajes" class="chat-mensajes" role="log" aria-live="polite" aria-relevant="additions"></div>
+        <div id="opciones" class="chat-opciones" role="group" aria-label="Respuestas rápidas"></div>
+        <form id="entrada" class="chat-entrada" autocomplete="off">
+          <label for="texto" class="oculto">Escribe tu mensaje</label>
+          <input id="texto" name="texto" maxlength="200" placeholder="Ej: 2 rellenas y 1 de chía" enterkeyhint="send">
+          <button type="submit" aria-label="Enviar mensaje">
+            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M3.4 20.4 21 12 3.4 3.6 3.3 10l12.6 2-12.6 2z"/></svg>
+          </button>
+        </form>
+      </section>
+    </div>
+  </header>
+
+  <main>
+    <section id="menu" class="menu" aria-labelledby="titulo-menu">
+      <div class="contenedor">
+        <h2 id="titulo-menu">Nuestras arepas</h2>
+        <p class="menu-bajada">Precio por paquete. Toca <strong>Agregar</strong> y el asistente lo suma a tu pedido.</p>
+        <ul id="productos" class="productos">
+          <li class="cargando">Cargando el menú…</li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="banda" aria-labelledby="titulo-banda">
+      <div class="contenedor banda-contenido">
+        <img class="sello-giratorio" src="img/etiqueta.png" alt="" width="640" height="640" loading="lazy">
+        <div>
+          <h2 id="titulo-banda">Del molino a tu puerta</h2>
+          <p>Llevamos tus arepas a domicilio en <strong>Cali</strong>, <strong>Jamundí</strong> y <strong>Palmira</strong>. Pagas en efectivo cuando te llegan, o por Nequi.</p>
+          <p class="banda-acciones">
+            <a class="boton boton-claro" href="#chat">Hacer mi pedido</a>
+            <a class="boton boton-borde" href="hablar" data-hablar rel="noopener">Hablar con una persona</a>
+          </p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="pie">
+    <div class="contenedor pie-contenido">
+      <img src="img/icono.png" alt="" width="56" height="56" loading="lazy">
+      <div>
+        <p class="pie-nombre">Arepas Lucianita</p>
+        <p>Puro maíz del molino a tu mesa · Cali, Jamundí y Palmira</p>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>
