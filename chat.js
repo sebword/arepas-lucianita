@@ -625,6 +625,7 @@ function errorCuenta(texto) {
 
 async function enviarCuenta(ev) {
   ev.preventDefault();
+  $('cuenta-error').hidden = true;
   const usuario = $('cuenta-usuario').value.trim();
   const celular = $('cuenta-celular').value;
   const clave = $('cuenta-clave').value;

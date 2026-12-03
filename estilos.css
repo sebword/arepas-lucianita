@@ -105,8 +105,10 @@ button, input { font: inherit; }
 }
 .chat-cabeza img { border-radius: 12px; flex: none; }
 .chat-cabeza > div { flex: 1; min-width: 0; }
-.chat-nombre { font-weight: 900; font-size: 1.05rem; }
-.chat-estado { font-size: 0.85rem; opacity: 0.92; display: flex; align-items: center; gap: 6px; }
+.chat-nombre { font-weight: 900; font-size: 1.05rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chat-estado { font-size: 0.85rem; opacity: 0.92; display: flex; align-items: center; gap: 6px; white-space: nowrap; overflow: hidden; }
+.chat-estado #chat-saludo { overflow: hidden; text-overflow: ellipsis; }
+.punto { flex: none; }
 .punto { width: 8px; height: 8px; border-radius: 50%; background: #7dffb6; box-shadow: 0 0 0 3px rgba(125, 255, 182, 0.25); }
 .chat-reiniciar {
   border: 0; background: rgba(255, 255, 255, 0.16); color: var(--blanco);
@@ -208,8 +210,10 @@ button, input { font: inherit; }
 .chat { position: relative; }
 .chat-cuenta {
   border: 0; background: rgba(255, 255, 255, 0.16); color: var(--blanco);
-  height: 40px; padding: 0 12px; border-radius: 12px; font-weight: 700; cursor: pointer; flex: none;
+  height: 36px; padding: 0 10px; border-radius: 10px; font-weight: 700; font-size: 0.85rem; cursor: pointer; flex: none; white-space: nowrap;
 }
+.chat-cabeza:has(#boton-perfil:not([hidden])) { gap: 6px; padding-inline: 10px; }
+.chat-cabeza:has(#boton-perfil:not([hidden])) img { width: 36px; height: 36px; }
 .chat-cuenta:hover { background: rgba(255, 255, 255, 0.28); }
 .cuenta {
   position: absolute; inset: 68px 0 0 0; z-index: 2;
@@ -220,6 +224,7 @@ button, input { font: inherit; }
   animation: entrar 0.2s ease-out;
 }
 .cuenta[hidden] { display: none; }
+.cuenta { overflow-x: hidden; }
 .perfil-titulo { font-size: 1.3rem; color: var(--verde-oscuro); }
 .perfil select {
   width: 100%; border: 2px solid var(--crema-2); background: var(--crema);
@@ -233,7 +238,8 @@ button, input { font: inherit; }
 .perfil-mapa iframe[hidden] { display: none; }
 .perfil .perfil-confirmar { display: flex; align-items: center; gap: 10px; background: var(--crema); border-radius: 12px; padding: 10px 12px; cursor: pointer; }
 .perfil .perfil-confirmar[hidden] { display: none; }
-.perfil-confirmar input { width: 22px; height: 22px; accent-color: var(--verde); flex: none; }
+.perfil .perfil-confirmar input { width: 22px; height: 22px; padding: 0; accent-color: var(--verde); flex: none; }
+.perfil .perfil-confirmar span { font-weight: 800; color: var(--verde-oscuro); }
 .cuenta-pestanas { display: grid; grid-template-columns: 1fr 1fr; background: var(--crema); border-radius: 999px; padding: 4px; margin-bottom: 6px; }
 .cuenta-pestanas button {
   border: 0; background: transparent; border-radius: 999px; padding: 10px 8px;
